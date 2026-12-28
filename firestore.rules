@@ -1,0 +1,86 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidHttpsUrl(url) {
+      return url is string && url.size() <= 800 && url.matches('^https://.+');
+    }
+
+    function isValidCustomMovie(data, ownerUid) {
+      return data.userId is string &&
+             data.userId == ownerUid &&
+             data.userId == request.auth.uid &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.releaseYear is string && data.releaseYear.size() <= 10 &&
+             data.retroEditionLabel is string && data.retroEditionLabel.size() >= 1 && data.retroEditionLabel.size() <= 60 &&
+             data.genre is string && data.genre.size() >= 1 && data.genre.size() <= 50 &&
+             data.rating is string && data.rating.size() >= 1 && data.rating.size() <= 20 &&
+             data.runtime is string && data.runtime.size() >= 1 && data.runtime.size() <= 24 &&
+             data.director is string && data.director.size() >= 1 && data.director.size() <= 100 &&
+             data.tagline is string && data.tagline.size() <= 240 &&
+             data.synopsis is string && data.synopsis.size() <= 1200 &&
+             data.reelCode is string && data.reelCode.size() >= 1 && data.reelCode.size() <= 24 &&
+             (!('posterUrl' in data) || data.posterUrl == null || data.posterUrl == '' || isValidHttpsUrl(data.posterUrl)) &&
+             (!('trailerUrl' in data) || data.trailerUrl == null || data.trailerUrl == '' || isValidHttpsUrl(data.trailerUrl)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId}/customMovies/{movieId} {
+      allow get: if isSignedIn() && request.auth.uid == userId && isValidId(movieId);
+
+      // User-scoped subcollection isolated by {userId} path wildcard
+      allow list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       request.auth.uid == userId &&
+                       isValidId(movieId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'title', 'releaseYear', 'retroEditionLabel',
+                         'genre', 'rating', 'runtime', 'director', 'tagline',
+                         'synopsis', 'reelCode', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'title', 'releaseYear', 'retroEditionLabel',
+                         'genre', 'rating', 'runtime', 'director', 'tagline',
+                         'synopsis', 'posterUrl', 'trailerUrl', 'reelCode',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidCustomMovie(incoming(), userId);
+
+      allow update: if isSignedIn() &&
+                       request.auth.uid == userId &&
+                       isValidId(movieId) &&
+                       isValidCustomMovie(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'title', 'releaseYear', 'retroEditionLabel', 'genre',
+                         'rating', 'runtime', 'director', 'tagline', 'synopsis',
+                         'posterUrl', 'trailerUrl', 'reelCode', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && request.auth.uid == userId && isValidId(movieId);
+    }
+  }
+}

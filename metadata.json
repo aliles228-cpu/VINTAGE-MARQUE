@@ -1,0 +1,6 @@
+{
+  "name": "Bijou '77",
+  "description": "Vintage 1970s cinema marquee showcase for Android TV and tablets with movie posters, trailers, retro film filters, and animated scrolling marquee borders.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

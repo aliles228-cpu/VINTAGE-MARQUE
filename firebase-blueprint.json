@@ -1,0 +1,96 @@
+{
+  "entities": {
+    "CustomMovie": {
+      "title": "CustomMovie",
+      "description": "A user-added movie saved to their personal Bijou '77 marquee lineup with looked-up poster and trailer URLs.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID owning this movie entry."
+        },
+        "title": {
+          "type": "string",
+          "description": "Display title of the movie."
+        },
+        "releaseYear": {
+          "type": "string",
+          "description": "Four-digit release year string."
+        },
+        "retroEditionLabel": {
+          "type": "string",
+          "description": "Short marquee edition ribbon text."
+        },
+        "genre": {
+          "type": "string",
+          "description": "Primary movie genre."
+        },
+        "rating": {
+          "type": "string",
+          "description": "Content advisory rating such as PG, PG-13, or R."
+        },
+        "runtime": {
+          "type": "string",
+          "description": "Formatted runtime text such as 124 min."
+        },
+        "director": {
+          "type": "string",
+          "description": "Director or studio credit."
+        },
+        "tagline": {
+          "type": "string",
+          "description": "Short marquee tagline."
+        },
+        "synopsis": {
+          "type": "string",
+          "description": "Plot synopsis displayed in the ticket stub dialog."
+        },
+        "posterUrl": {
+          "type": "string",
+          "description": "Optional HTTPS URL for the high-resolution movie poster."
+        },
+        "trailerUrl": {
+          "type": "string",
+          "description": "Optional HTTPS URL for the streaming movie trailer."
+        },
+        "reelCode": {
+          "type": "string",
+          "description": "Vintage projector reel label."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on every write."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "releaseYear",
+        "retroEditionLabel",
+        "genre",
+        "rating",
+        "runtime",
+        "director",
+        "tagline",
+        "synopsis",
+        "reelCode",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/customMovies/{movieId}": {
+      "schema": {
+        "$ref": "#/entities/CustomMovie"
+      },
+      "description": "Per-user custom movie lineup synced across TV and tablets."
+    }
+  }
+}
