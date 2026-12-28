@@ -75,6 +75,12 @@ enum class MarqueeSpeed(
     }
 }
 
+enum class TrailerSource(@StringRes val labelRes: Int) {
+    AUTO(R.string.label_trailer_source_auto),
+    ITUNES(R.string.label_trailer_source_itunes),
+    ARCHIVE(R.string.label_trailer_source_archive)
+}
+
 data class MovieFeature(
     val id: String,
     val title: String,
@@ -102,4 +108,8 @@ data class MovieFeature(
 
     val hasTrailer: Boolean
         get() = !trailerUrl.isNullOrBlank()
+
+    val isArchiveTrailer: Boolean
+        get() = trailerUrl?.contains("archive.org/", ignoreCase = true) == true
 }
+

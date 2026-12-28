@@ -78,4 +78,11 @@
     <string name="status_syncing_list">SYNCING YOUR MARQUEE LIST…</string>
     <string name="empty_stage_title">PROJECTOR STANDING BY</string>
     <string name="empty_stage_subtitle">Trailers will play here in 16:9 and auto-advance through your list.</string>
+    <string name="label_source_picker">TRAILER SOURCE</string>
+    <string name="label_trailer_source_auto">AUTO (iTunes + Archive)</string>
+    <string name="label_trailer_source_itunes">iTunes</string>
+    <string name="label_trailer_source_archive">Archive.org</string>
+    <string name="label_trailer_itunes_ready">iTunes TRAILER</string>
+    <string name="label_trailer_archive_ready">ARCHIVE TRAILER</string>
+    <string name="label_lookup_powered_by_dual">Free auto-lookup via iTunes Search API + Internet Archive (no API key required)</string>
 </resources>

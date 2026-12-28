@@ -9,6 +9,7 @@ import com.example.data.parseBulkMovieTitles
 import com.example.model.MarqueeSpeed
 import com.example.model.MovieFeature
 import com.example.model.RetroFilter
+import com.example.model.TrailerSource
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -58,6 +59,7 @@ data class BijouUiState(
     val showTicketInfoSheet: Boolean = false,
     val showListBuilderDialog: Boolean = false,
     val searchQuery: String = "",
+    val searchSource: TrailerSource = TrailerSource.AUTO,
     val isSearching: Boolean = false,
     val searchResults: List<LookedUpMovie> = emptyList(),
     val searchMessage: String? = null,
@@ -256,21 +258,34 @@ class BijouViewModel(
 
     fun updateSearchQuery(value: String) = _uiState.update { it.copy(searchQuery = value) }
 
+    fun setSearchSource(source: TrailerSource) = _uiState.update { state ->
+        state.copy(
+            searchSource = source,
+            searchMessage = null
+        )
+    }
+
     fun updateBulkInput(value: String) = _uiState.update { it.copy(bulkInput = value) }
 
     fun searchMovies() {
-        val query = _uiState.value.searchQuery.trim()
+        val state = _uiState.value
+        val query = state.searchQuery.trim()
         if (query.isEmpty()) return
+        val activeSource = state.searchSource
         _uiState.update { it.copy(isSearching = true, searchMessage = null, searchResults = emptyList()) }
         viewModelScope.launch {
             try {
-                val results = lookupService.searchMovies(query, maxResults = 8)
+                val results = lookupService.searchMovies(query, source = activeSource, maxResults = 8)
                 _uiState.update {
                     it.copy(
                         isSearching = false,
                         searchResults = results,
                         searchMessage = if (results.isEmpty()) {
-                            "No matching feature films found. Try a shorter title."
+                            if (activeSource == TrailerSource.ARCHIVE) {
+                                "No matching MP4 trailers found on Archive.org. Try AUTO or iTunes."
+                            } else {
+                                "No matching feature films found. Try a shorter title."
+                            }
                         } else {
                             null
                         }
@@ -318,6 +333,7 @@ class BijouViewModel(
             )
         }
 
+        val activeSource = _uiState.value.searchSource
         viewModelScope.launch {
             val runningKeys = _uiState.value.savedTitleKeys.toMutableSet()
             var nextReelNum = _uiState.value.customMovies.size + 1
@@ -326,7 +342,7 @@ class BijouViewModel(
             titles.forEachIndexed { idx, queryTitle ->
                 updateBulkEntry(idx) { it.copy(status = BulkLookupStatus.LOOKING_UP) }
                 val match = try {
-                    lookupService.findBestMatch(queryTitle)
+                    lookupService.findBestMatch(queryTitle, source = activeSource)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {

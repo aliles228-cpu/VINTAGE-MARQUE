@@ -234,6 +234,7 @@ fun BijouTheaterScreen(
     if (state.showListBuilderDialog) {
         MovieListBuilderDialog(
             searchQuery = state.searchQuery,
+            searchSource = state.searchSource,
             isSearching = state.isSearching,
             searchResults = state.searchResults,
             searchMessage = state.searchMessage,
@@ -244,6 +245,7 @@ fun BijouTheaterScreen(
             savedTitleKeys = state.savedTitleKeys,
             savedError = state.savedError,
             onSearchQueryChange = viewModel::updateSearchQuery,
+            onSearchSourceChange = viewModel::setSearchSource,
             onSearchSubmit = viewModel::searchMovies,
             onAddLookedUpMovie = viewModel::addSingleLookedUpMovie,
             onBulkInputChange = viewModel::updateBulkInput,

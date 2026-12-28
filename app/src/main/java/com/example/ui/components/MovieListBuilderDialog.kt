@@ -62,6 +62,7 @@ import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.LookedUpMovie
 import com.example.model.MovieFeature
+import com.example.model.TrailerSource
 import com.example.ui.state.BulkLookupEntry
 import com.example.ui.state.BulkLookupStatus
 import com.example.ui.theme.BrassTrim
@@ -83,6 +84,7 @@ import java.util.Locale
 @Composable
 fun MovieListBuilderDialog(
     searchQuery: String,
+    searchSource: TrailerSource,
     isSearching: Boolean,
     searchResults: List<LookedUpMovie>,
     searchMessage: String?,
@@ -93,6 +95,7 @@ fun MovieListBuilderDialog(
     savedTitleKeys: Set<String>,
     savedError: String?,
     onSearchQueryChange: (String) -> Unit,
+    onSearchSourceChange: (TrailerSource) -> Unit,
     onSearchSubmit: () -> Unit,
     onAddLookedUpMovie: (LookedUpMovie) -> Unit,
     onBulkInputChange: (String) -> Unit,
@@ -211,6 +214,50 @@ fun MovieListBuilderDialog(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    // Dual trailer source picker (Auto / iTunes / Archive.org)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = stringResource(R.string.label_source_picker),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MarqueeAmber
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            TrailerSource.entries.forEach { src ->
+                                val selected = searchSource == src
+                                val shortLabel = when (src) {
+                                    TrailerSource.AUTO -> "AUTO"
+                                    TrailerSource.ITUNES -> stringResource(R.string.label_trailer_source_itunes).uppercase(Locale.US)
+                                    TrailerSource.ARCHIVE -> stringResource(R.string.label_trailer_source_archive).uppercase(Locale.US)
+                                }
+                                Button(
+                                    onClick = { onSearchSourceChange(src) },
+                                    shape = RoundedCornerShape(6.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = if (selected) TechnicolorCrimson else VelvetEspresso,
+                                        contentColor = if (selected) TungstenBulbGlow else SepiaText
+                                    ),
+                                    border = BorderStroke(
+                                        width = if (selected) 1.5.dp else 1.dp,
+                                        color = if (selected) MarqueeAmber else WarmEspressoBorder
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("btn_source_${src.name.lowercase(Locale.US)}")
+                                ) {
+                                    Text(
+                                        text = shortLabel,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     if (activeTab == 0) {
                         SearchLookupPane(
                             searchQuery = searchQuery,
@@ -272,7 +319,7 @@ fun MovieListBuilderDialog(
                     }
 
                     Text(
-                        text = stringResource(R.string.label_lookup_powered_by),
+                        text = stringResource(R.string.label_lookup_powered_by_dual),
                         style = MaterialTheme.typography.labelSmall,
                         color = MutedTobacco
                     )
@@ -460,13 +507,28 @@ private fun LookupResultCard(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Surface(
-                    color = if (movie.hasTrailer) FadedTeal.copy(alpha = 0.25f) else DeepMaroon,
+                    color = when {
+                        movie.isArchiveTrailer -> DeepMaroon
+                        movie.hasTrailer -> FadedTeal.copy(alpha = 0.25f)
+                        else -> DeepMaroon
+                    },
                     shape = RoundedCornerShape(4.dp),
-                    border = BorderStroke(1.dp, if (movie.hasTrailer) FadedTeal else TechnicolorCrimson)
+                    border = BorderStroke(
+                        1.dp,
+                        when {
+                            movie.isArchiveTrailer -> MarqueeAmber
+                            movie.hasTrailer -> FadedTeal
+                            else -> WarmEspressoBorder
+                        }
+                    )
                 ) {
                     Text(
                         text = stringResource(
-                            if (movie.hasTrailer) R.string.label_trailer_ready else R.string.label_poster_only
+                            when {
+                                movie.isArchiveTrailer -> R.string.label_trailer_archive_ready
+                                movie.hasTrailer -> R.string.label_trailer_itunes_ready
+                                else -> R.string.label_poster_only
+                            }
                         ),
                         style = MaterialTheme.typography.labelSmall,
                         color = if (movie.hasTrailer) TungstenBulbGlow else SepiaText,
@@ -693,7 +755,13 @@ private fun SavedMovieRow(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${if (movie.hasTrailer) "Trailer ready" else "Poster only"} • ${movie.genre}",
+                    text = "${
+                        when {
+                            movie.isArchiveTrailer -> "Archive.org trailer"
+                            movie.hasTrailer -> "iTunes trailer"
+                            else -> "Poster only"
+                        }
+                    } • ${movie.genre}",
                     style = MaterialTheme.typography.labelSmall,
                     color = SepiaText,
                     maxLines = 1
