@@ -19,6 +19,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -60,6 +61,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -72,6 +74,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -270,16 +279,58 @@ fun TrailerProjectionStage(
     }
 
     val screenDesc = stringResource(R.string.content_desc_trailer_screen, movie.title)
+    var controlsVisible by remember { mutableStateOf(true) }
+    var interactionTick by remember { mutableIntStateOf(0) }
+    var revealRequestedByUser by remember { mutableStateOf(false) }
+
+    // Reset HUD state when loading a new movie or replaying
+    LaunchedEffect(movie.id, replayToken) {
+        revealRequestedByUser = false
+        controlsVisible = true
+    }
+
+    // Hide controls as soon as playback starts; when tapped during playback, keep visible for 10s unless touched again
+    LaunchedEffect(playbackPhase, controlsVisible, interactionTick, revealRequestedByUser) {
+        if (playbackPhase == PlaybackPhase.PLAYING) {
+            if (!revealRequestedByUser) {
+                controlsVisible = false
+            } else if (controlsVisible) {
+                delay(10_000L)
+                controlsVisible = false
+                revealRequestedByUser = false
+            }
+        } else {
+            controlsVisible = true
+            revealRequestedByUser = false
+        }
+    }
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(CharcoalInk)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onTogglePlayPause
-            )
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (event.changes.any { it.pressed }) {
+                            controlsVisible = true
+                            revealRequestedByUser = true
+                            interactionTick++
+                        }
+                        if (event.changes.none { it.pressed }) break
+                    }
+                }
+            }
+            .onPreviewKeyEvent { keyEvent ->
+                if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                val wasHidden = !controlsVisible
+                controlsVisible = true
+                revealRequestedByUser = true
+                interactionTick++
+                wasHidden && (keyEvent.key == Key.DirectionCenter || keyEvent.key == Key.Enter)
+            }
+            .focusable(enabled = !controlsVisible)
     ) {
             // Live ExoPlayer video surface (TextureView so Compose retro filters layer seamlessly)
             if (exoPlayer != null) {
@@ -335,82 +386,97 @@ fun TrailerProjectionStage(
             )
 
             // Compact top projection HUD ribbon (Film title + ticket info + fullscreen toggle)
-            Row(
+            AnimatedVisibility(
+                visible = controlsVisible,
+                enter = fadeIn(tween(220)),
+                exit = fadeOut(tween(320)),
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(VelvetEspresso.copy(alpha = 0.78f), Color.Transparent)
-                        )
-                    )
-                    .padding(
-                        horizontal = if (isCompact) 8.dp else 12.dp,
-                        vertical = if (isCompact) 2.dp else 4.dp
-                    ),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (playbackPhase == PlaybackPhase.PLAYING) TechnicolorCrimson else MarqueeAmber
-                                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(VelvetEspresso.copy(alpha = 0.78f), Color.Transparent)
+                            )
                         )
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text(
-                            text = if (movie.releaseYear.isNotBlank()) "${movie.title} (${movie.releaseYear})" else movie.title,
-                            style = if (isCompact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
-                            color = TungstenBulbGlow,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    if (!isCompact) {
-                        Text(
-                            text = "${movie.reelCode} • ${movie.retroEditionLabel}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MarqueeAmber,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.width(6.dp))
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TheaterChipButton(
-                        icon = Icons.Rounded.ConfirmationNumber,
-                        label = null,
-                        contentDescription = stringResource(R.string.action_film_info),
-                        onClick = onShowTicketInfo,
-                        testTag = "btn_ticket_info"
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    TheaterChipButton(
-                        icon = if (isFullscreenTheater) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
-                        label = null,
-                        contentDescription = stringResource(
-                            if (isFullscreenTheater) R.string.action_fullscreen_exit else R.string.action_fullscreen_enter
+                        .padding(
+                            horizontal = if (isCompact) 8.dp else 12.dp,
+                            vertical = if (isCompact) 2.dp else 4.dp
                         ),
-                        onClick = onToggleFullscreen,
-                        testTag = "btn_fullscreen"
-                    )
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (playbackPhase == PlaybackPhase.PLAYING) TechnicolorCrimson else MarqueeAmber
+                                    )
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = if (movie.releaseYear.isNotBlank()) "${movie.title} (${movie.releaseYear})" else movie.title,
+                                style = if (isCompact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                                color = TungstenBulbGlow,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (!isCompact) {
+                            Text(
+                                text = "${movie.reelCode} • ${movie.retroEditionLabel}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MarqueeAmber,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.width(6.dp))
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TheaterChipButton(
+                            icon = Icons.Rounded.ConfirmationNumber,
+                            label = null,
+                            contentDescription = stringResource(R.string.action_film_info),
+                            onClick = onShowTicketInfo,
+                            testTag = "btn_ticket_info"
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        TheaterChipButton(
+                            icon = if (isFullscreenTheater) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
+                            label = null,
+                            contentDescription = stringResource(
+                                if (isFullscreenTheater) R.string.action_fullscreen_exit else R.string.action_fullscreen_enter
+                            ),
+                            onClick = onToggleFullscreen,
+                            testTag = "btn_fullscreen"
+                        )
+                    }
                 }
             }
 
             // Bottom brass projection control console + celluloid timeline
-            Column(
+            AnimatedVisibility(
+                visible = controlsVisible,
+                enter = fadeIn(tween(220)),
+                exit = fadeOut(tween(320)),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .background(
-                        Brush.verticalGradient(
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
                             listOf(
                                 Color.Transparent,
                                 VelvetEspresso.copy(alpha = 0.72f),
@@ -522,6 +588,7 @@ fun TrailerProjectionStage(
             }
         }
     }
+}
 
 @Composable
 private fun KenBurnsProjectionFallback(
